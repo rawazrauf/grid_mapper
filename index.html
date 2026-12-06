@@ -1,0 +1,865 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Grid Mapper</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { height: 100%; font-family: 'Plus Jakarta Sans', sans-serif; background: #111827; color: #f3f4f6; overflow: hidden; }
+#app { display: flex; flex-direction: column; position: fixed; inset: 0; height: 100vh; height: 100dvh; overflow: hidden; }
+
+/* HEADER */
+#header { min-height: 56px; flex-shrink: 0; background: #111827; border-bottom: 1px solid #1f2937; display: flex; align-items: center; padding: 8px 16px; padding-top: max(8px, env(safe-area-inset-top)); gap: 10px; z-index: 500; }
+.header-logo { display: flex; align-items: center; gap: 8px; }
+.logo-icon { width: 32px; height: 32px; border-radius: 8px; background: linear-gradient(135deg,#f59e0b,#dc2626); display: flex; align-items: center; justify-content: center; }
+.logo-icon svg { width: 18px; height: 18px; }
+#header h1 { font-size: 15px; font-weight: 800; color: #fff; white-space: nowrap; }
+#build-tag { font-size: 9px; font-weight: 700; color: #6b7280; background: #1f2937; padding: 2px 6px; border-radius: 6px; font-family: monospace; white-space: nowrap; }
+.header-spacer { flex: 1; }
+.header-btns { display: flex; gap: 8px; align-items: center; }
+
+.pill-badge { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 700; padding: 5px 10px; border-radius: 6px; border: 1px solid #374151; background: #1f2937; color: #d1d5db; white-space: nowrap; }
+.pill-badge.live { border-color: rgba(74,222,128,.35); background: rgba(74,222,128,.08); color: #4ade80; }
+.btn { font-family: inherit; font-weight: 700; cursor: pointer; border: none; border-radius: 6px; font-size: 11px; padding: 6px 12px; transition: opacity .15s; white-space: nowrap; }
+.btn:hover { opacity: .85; }
+.btn-amber { background: #f59e0b; color: #111; }
+.btn-ghost { background: #1f2937; color: #9ca3af; border: 1px solid #374151; }
+.btn-ghost:hover { color: #fff; }
+
+/* BODY */
+#body { display: flex; flex: 1; min-height: 0; }
+
+/* SIDEBAR */
+#sidebar { width: 292px; flex-shrink: 0; background: #111827; border-right: 1px solid #1f2937; display: flex; flex-direction: column; overflow: hidden; transition: transform .3s; z-index: 400; }
+#sidebar-scroll { flex: 1; overflow-y: auto; padding: 12px; }
+#sidebar-footer { padding: 8px 12px; border-top: 1px solid #1f2937; text-align: center; }
+#sidebar-footer p { font-size: 9px; color: #4b5563; }
+#sidebar-footer a { color: #6b7280; text-decoration: none; }
+#sidebar-footer a:hover { color: #f59e0b; }
+
+/* MAP */
+#map-wrap { flex: 1; position: relative; }
+#map { width: 100%; height: 100%; }
+
+/* SIDEBAR COMPONENTS */
+.section { margin-bottom: 14px; }
+.section-label { font-size: 10px; font-weight: 700; color: #6b7280; text-transform: uppercase; letter-spacing: .06em; margin-bottom: 7px; display: flex; justify-content: space-between; align-items: center; }
+.stats-grid { display: grid; grid-template-columns: repeat(3,1fr); gap: 6px; }
+.stat-card { background: #030712; border: 1px solid #1f2937; border-radius: 10px; padding: 8px 9px; }
+.stat-card .sk { font-size: 9.5px; color: #6b7280; font-weight: 600; display: block; margin-bottom: 2px; }
+.stat-card .sv { font-size: 18px; font-weight: 800; }
+.sv-red{color:#f87171;} .sv-amber{color:#f59e0b;} .sv-cyan{color:#38bdf8;} .sv-green{color:#4ade80;} .sv-purple{color:#c084fc;}
+
+.sel-input { width: 100%; background: #030712; border: 1px solid #1f2937; border-radius: 8px; color: #f3f4f6; font-family: inherit; font-size: 12px; font-weight: 700; padding: 8px 10px; cursor: pointer; appearance: none; -webkit-appearance: none; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' fill='none' stroke='%23f59e0b' stroke-width='2.5' viewBox='0 0 24 24'%3E%3Cpath stroke-linecap='round' stroke-linejoin='round' d='M6 9l6 6 6-6'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 10px center; }
+.sel-input:focus { outline: none; border-color: rgba(245,158,11,.5); }
+.filter-count { font-size: 10px; color: #6b7280; margin-top: 5px; font-family: monospace; }
+
+.toggle-list { background: #030712; border: 1px solid #1f2937; border-radius: 8px; padding: 8px 10px; display: flex; flex-direction: column; gap: 7px; }
+.toggle-row { display: flex; align-items: center; justify-content: space-between; font-size: 11px; color: #d1d5db; cursor: pointer; user-select: none; }
+.toggle-row input { accent-color: #f59e0b; width: 14px; height: 14px; cursor: pointer; }
+.toggle-sub { font-size: 9.5px; color: #6b7280; font-family: monospace; }
+
+.basemap-list { background: #030712; border: 1px solid #1f2937; border-radius: 8px; overflow: hidden; }
+.basemap-btn { display: block; width: 100%; text-align: left; padding: 8px 12px; font-size: 11px; font-weight: 700; background: none; border: none; color: #9ca3af; cursor: pointer; font-family: inherit; border-bottom: 1px solid #1f2937; }
+.basemap-btn:last-child { border-bottom: none; }
+.basemap-btn:hover { background: #111827; color: #fff; }
+.basemap-btn.active { background: #92400e; color: #fef3c7; }
+
+.legend-list { background: #030712; border: 1px solid #1f2937; border-radius: 8px; padding: 9px 11px; }
+.legend-row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 5px; font-size: 10.5px; color: #9ca3af; }
+.legend-row:last-child { margin-bottom: 0; }
+.legend-dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
+.legend-line { width: 18px; height: 3px; border-radius: 2px; flex-shrink: 0; }
+
+.shortcuts-list { background: #030712; border: 1px solid #1f2937; border-radius: 8px; padding: 8px 12px; }
+.shortcut-row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; font-size: 10px; color: #6b7280; }
+.shortcut-row:last-child { margin-bottom: 0; }
+kbd { background: #1f2937; color: #d1d5db; font-family: monospace; font-size: 10px; padding: 1px 5px; border-radius: 3px; }
+
+.action-full-btn { width: 100%; padding: 8px; border-radius: 8px; font-size: 11px; font-weight: 700; background: rgba(245,158,11,.12); border: 1px solid rgba(245,158,11,.35); color: #f59e0b; cursor: pointer; font-family: inherit; display: flex; align-items: center; justify-content: center; gap: 6px; }
+.action-full-btn:hover { background: rgba(245,158,11,.22); }
+
+/* POPUP */
+.leaflet-popup-content-wrapper { background: #1f2937 !important; border: 1px solid #374151 !important; border-radius: 10px !important; box-shadow: 0 8px 32px rgba(0,0,0,.65) !important; padding: 0 !important; min-width: 290px; }
+.leaflet-popup-tip { background: #1f2937 !important; }
+.leaflet-popup-content { margin: 0 !important; }
+.leaflet-popup-close-button { color: #6b7280 !important; font-size: 18px !important; right: 10px !important; top: 8px !important; }
+.leaflet-container { background: #030712 !important; }
+.leaflet-bar { border: none !important; box-shadow: 0 4px 6px rgba(0,0,0,.4) !important; }
+.leaflet-bar a { background: #1f2937 !important; color: #f3f4f6 !important; border-bottom: 1px solid #374151 !important; }
+.leaflet-bar a:hover { background: #374151 !important; }
+.leaflet-control-attribution { background: rgba(3,7,18,.8) !important; color: #4b5563 !important; font-size: 9px !important; }
+.leaflet-control-attribution a { color: #4b5563 !important; }
+
+.pu { padding: 14px 16px; }
+.pu-title { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #374151; padding-bottom: 8px; margin-bottom: 10px; padding-right: 18px; gap: 8px; }
+.pu-id { font-size: 9.5px; background: #111827; color: #9ca3af; padding: 2px 6px; border-radius: 4px; font-family: monospace; border: 1px solid #374151; }
+.pu-meta { display: flex; justify-content: space-between; gap: 10px; margin-bottom: 5px; font-size: 11px; }
+.pu-key { font-size: 9px; color: #6b7280; text-transform: uppercase; font-weight: 700; letter-spacing: .05em; flex-shrink: 0; }
+.pu-val { color: #e5e7eb; font-weight: 600; text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pu-reason { background: rgba(245,158,11,.1); border: 1px solid rgba(245,158,11,.35); color: #fcd34d; border-radius: 7px; padding: 7px 9px; font-size: 11px; margin: 8px 0 10px; line-height: 1.4; }
+.pu-verify { border-radius: 7px; padding: 7px 9px; font-size: 10.5px; line-height: 1.4; margin: 8px 0 10px; display: none; }
+.pu-verify.ok { background: rgba(74,222,128,.1); border: 1px solid rgba(74,222,128,.35); color: #86efac; }
+.pu-verify.warn { background: rgba(248,113,113,.12); border: 1px solid rgba(248,113,113,.4); color: #fca5a5; }
+.pu-links { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 10px 0 8px; }
+.pu-link-btn { display: block; text-align: center; text-decoration: none; padding: 7px 6px; border-radius: 7px; font-size: 11px; font-weight: 700; border: 1px solid; cursor: pointer; transition: opacity .15s; }
+.pu-link-btn:hover { opacity: .82; }
+.pu-link-josm { background: rgba(245,158,11,.15); color: #fbbf24; border-color: rgba(245,158,11,.4); }
+.pu-link-id { background: rgba(96,165,250,.15); color: #60a5fa; border-color: rgba(96,165,250,.4); }
+.pu-link-oim { background: rgba(192,132,252,.15); color: #c084fc; border-color: rgba(192,132,252,.4); }
+.pu-actions { display: flex; gap: 6px; }
+.pu-action-btn { flex: 1; padding: 7px 6px; border-radius: 7px; border: 1px solid; font-size: 11px; font-weight: 700; cursor: pointer; font-family: inherit; }
+.pu-action-btn:hover { opacity: .82; }
+
+/* MOBILE */
+#mobile-menu-btn { display: none; background: none; border: none; color: #9ca3af; cursor: pointer; padding: 4px; }
+#drawer-backdrop { display: none; position: fixed; inset: 0; background: rgba(0,0,0,.7); z-index: 1100; }
+#mobile-map-btns { display: none; position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); z-index: 1500; flex-direction: column; align-items: center; gap: 8px; }
+#mob-btn-row { display: flex; gap: 8px; }
+.mob-map-btn { display: flex; align-items: center; gap: 5px; background: #111827ee; border: 1px solid #374151; color: #d1d5db; font-size: 12px; font-weight: 700; font-family: inherit; padding: 9px 14px; border-radius: 12px; cursor: pointer; box-shadow: 0 4px 16px rgba(0,0,0,.6); white-space: nowrap; user-select: none; -webkit-tap-highlight-color: transparent; }
+.mob-map-btn.peek-on { background: rgba(245,158,11,.2); border-color: #f59e0b; color: #fcd34d; }
+#mob-coords { background: #111827ee; border: 1px solid #374151; color: #9ca3af; font-family: monospace; font-size: 11.5px; font-weight: 600; padding: 4px 11px; border-radius: 10px; box-shadow: 0 4px 12px rgba(0,0,0,.5); cursor: pointer; }
+#mob-coords.copied { color: #4ade80; border-color: rgba(74,222,128,.4); }
+
+@media (max-width: 1023px) {
+  #mobile-menu-btn { display: block; }
+  #sidebar { position: fixed; top: calc(56px + env(safe-area-inset-top)); left: 0; bottom: 0; z-index: 1200; transform: translateX(-100%); width: 86vw; max-width: 320px; }
+  #sidebar.open { transform: translateX(0); }
+  #drawer-backdrop.open { display: block; }
+  #peek-btn, #coords-display { display: none !important; }
+  .leaflet-bottom.leaflet-right { bottom: calc(96px + env(safe-area-inset-bottom)); }
+  #mobile-map-btns { display: flex; bottom: calc(18px + env(safe-area-inset-bottom)); }
+  #header { padding: 8px 10px; padding-top: max(8px, env(safe-area-inset-top)); gap: 6px; }
+  #header h1 { font-size: 14px; }
+  #osm-ts-pill { display: none; }
+}
+
+::-webkit-scrollbar{width:4px;} ::-webkit-scrollbar-track{background:#111827;} ::-webkit-scrollbar-thumb{background:#374151;border-radius:2px;}
+</style>
+</head>
+<body>
+<iframe name="josm_frame" style="display:none" title="JOSM Remote Control"></iframe>
+<div id="app">
+
+<!-- HEADER -->
+<div id="header">
+  <button id="mobile-menu-btn" onclick="toggleSidebar()" aria-label="Menu">
+    <svg width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16"/></svg>
+  </button>
+  <div class="header-logo">
+    <div class="logo-icon">
+      <svg fill="none" stroke="white" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13 2L3 14h7l-1 8 10-12h-7l1-8z"/></svg>
+    </div>
+    <h1>Grid Mapper</h1>
+  </div>
+  <span id="build-tag">build …</span>
+  <div class="header-spacer"></div>
+  <div class="header-btns">
+    <span id="osm-ts-pill" class="pill-badge">OSM: …</span>
+    <span id="reviewed-pill" class="pill-badge live">Done: <span id="hdr-done">0</span></span>
+    <button class="btn btn-amber" onclick="nextUnreviewed()">Next [N]</button>
+  </div>
+</div>
+
+<!-- BODY -->
+<div id="body">
+  <div id="drawer-backdrop" onclick="toggleSidebar()"></div>
+
+  <!-- SIDEBAR -->
+  <div id="sidebar">
+    <div id="sidebar-scroll">
+
+      <div class="section">
+        <div class="section-label">Issue Filter</div>
+        <select id="issue-filter" onchange="applyFilters()" class="sel-input">
+          <option value="all">All active leads</option>
+          <option value="dangling_end">Dangling line endpoints</option>
+          <option value="isolated_substation">Unconnected substations</option>
+          <option value="long_span">Missing-tower spans (&gt;600 m)</option>
+          <option value="schema_qa">Schema / QA bugs</option>
+          <option value="ml_substation" id="opt-ml-sub" disabled>ML Substation candidates (Stage 2)</option>
+          <option value="ml_tower" id="opt-ml-tower" disabled>ML Tower candidates (Stage 3)</option>
+        </select>
+      </div>
+
+      <div class="section">
+        <div class="section-label">Voltage Filter</div>
+        <select id="voltage-filter" onchange="applyFilters()" class="sel-input">
+          <option value="all">All voltages</option>
+          <option value="400">400 kV (extra-high)</option>
+          <option value="132">132–230 kV (transmission)</option>
+          <option value="33">33–66 kV (sub-transmission)</option>
+          <option value="0">Untagged / 0 V</option>
+        </select>
+        <div id="filter-count" class="filter-count">— leads match</div>
+      </div>
+
+      <div class="section">
+        <div class="section-label">Audit Stats (Iraq)</div>
+        <div class="stats-grid">
+          <div class="stat-card"><span class="sk">Dangling</span><span class="sv sv-red" id="stat-dangling">—</span></div>
+          <div class="stat-card"><span class="sk">Iso. Subs</span><span class="sv sv-purple" id="stat-iso">—</span></div>
+          <div class="stat-card"><span class="sk">Long Spans</span><span class="sv sv-cyan" id="stat-spans">—</span></div>
+        </div>
+        <div id="baseline-meta" class="filter-count" style="margin-top:7px">Loading baseline…</div>
+      </div>
+
+      <div class="section">
+        <div class="section-label">Overlays &amp; Options</div>
+        <div class="toggle-list">
+          <label class="toggle-row">
+            <span>OpenInfraMap Power Overlay</span>
+            <input type="checkbox" id="chk-oim" checked onchange="toggleOIM(this.checked)">
+          </label>
+          <label class="toggle-row">
+            <span>Mapped OSM Substations <span class="toggle-sub" id="sub-bg-cnt"></span></span>
+            <input type="checkbox" id="chk-subs" checked onchange="toggleSubsBg(this.checked)">
+          </label>
+          <label class="toggle-row">
+            <span>Bearing Search Rays (1.5 km)</span>
+            <input type="checkbox" id="chk-rays" checked onchange="applyFilters()">
+          </label>
+          <label class="toggle-row">
+            <span>Include Cross-Border Ends</span>
+            <input type="checkbox" id="chk-border" onchange="applyFilters()">
+          </label>
+          <label class="toggle-row">
+            <span>Hide Done / Skipped</span>
+            <input type="checkbox" id="chk-hide-done" checked onchange="applyFilters()">
+          </label>
+        </div>
+      </div>
+
+      <div class="section">
+        <div class="section-label">Base Map</div>
+        <div class="basemap-list">
+          <button id="bm-satellite" class="basemap-btn active" onclick="changeBaseMap('satellite')">🛰️ Esri Satellite</button>
+          <button id="bm-clarity"   class="basemap-btn"        onclick="changeBaseMap('clarity')">🛰️ Esri Clarity</button>
+          <button id="bm-dark"      class="basemap-btn"        onclick="changeBaseMap('dark')">🌌 Black Canvas</button>
+          <button id="bm-streets"   class="basemap-btn"        onclick="changeBaseMap('streets')">🗺️ OpenStreetMap</button>
+        </div>
+      </div>
+
+      <div class="section">
+        <div class="section-label">Legend</div>
+        <div class="legend-list">
+          <div class="legend-row"><span>Dangling line end (400 kV)</span><span class="legend-dot" style="background:#ef4444;border:2px solid #fff"></span></div>
+          <div class="legend-row"><span>Dangling line end (132 kV / other)</span><span class="legend-dot" style="background:#f59e0b;border:1px solid #fef3c7"></span></div>
+          <div class="legend-row"><span>Unconnected substation</span><span class="legend-dot" style="background:#c084fc;border:1px solid #fff"></span></div>
+          <div class="legend-row"><span>Missing-tower span (&gt;600 m)</span><span class="legend-line" style="background:#38bdf8"></span></div>
+          <div class="legend-row"><span>Schema / QA bug</span><span class="legend-dot" style="background:#fb923c;border:1px solid #fff"></span></div>
+          <div class="legend-row"><span>ML Candidate (Stage 2/3)</span><span class="legend-dot" style="background:#10b981;border:2px solid #fff"></span></div>
+          <div class="legend-row"><span>Existing OSM substation</span><span class="legend-dot" style="background:rgba(96,165,250,.35);border:1px solid #60a5fa"></span></div>
+        </div>
+      </div>
+
+      <div class="section">
+        <div class="section-label">Keyboard Shortcuts</div>
+        <div class="shortcuts-list">
+          <div class="shortcut-row"><span>Next priority lead</span><kbd>N</kbd></div>
+          <div class="shortcut-row"><span>Peek imagery (hide overlays)</span><kbd>Space</kbd></div>
+          <div class="shortcut-row"><span>Cycle base map</span><kbd>B</kbd></div>
+        </div>
+      </div>
+
+      <div class="section">
+        <button class="action-full-btn" onclick="resetReviewed()">Reset local Done/Skipped list</button>
+      </div>
+
+    </div>
+    <div id="sidebar-footer">
+      <p>© <a href="https://www.openstreetmap.org/copyright" target="_blank">OSM contributors</a> · Esri · <a href="https://openinframap.org" target="_blank">OpenInfraMap</a> · <a href="https://github.com/rawazrauf/grid_mapper" target="_blank">GitHub</a></p>
+    </div>
+  </div>
+
+  <!-- MAP -->
+  <div id="map-wrap">
+    <div id="map"></div>
+  </div>
+</div>
+</div>
+
+<!-- MOBILE MAP BUTTONS -->
+<div id="mobile-map-btns">
+  <div id="mob-coords" onclick="copyMobCoords()">— , —</div>
+  <div id="mob-btn-row">
+    <button class="mob-map-btn" id="mob-peek-btn" onclick="togglePeek()">
+      <span id="mob-peek-label">Peek</span>
+    </button>
+    <button class="mob-map-btn" onclick="cycleMobIssue()">
+      <span id="mob-filter-label">All</span>
+    </button>
+    <button class="mob-map-btn" onclick="nextUnreviewed()" style="color:#4ade80;border-color:rgba(74,222,128,.4)">
+      Next →
+    </button>
+  </div>
+</div>
+
+<script>
+const BUILD = '2026-12-07.1';
+const OSM_API = 'https://api.openstreetmap.org/api/0.6';
+const BASE_MAP_CYCLE = ['satellite', 'clarity', 'streets'];
+const STORAGE_KEY = 'gm_reviewed_v1';
+
+let map, baseLayers = {}, oimLayer = null, borderLayer = null;
+let auditLayer = null, rayLayer = null, subsBgLayer = null;
+let allFeatures = [], filteredFeatures = [];
+let countryGeoJSON = null;
+let peekActive = false;
+let currentBaseMapIdx = 0;
+let reviewedMap = {};
+
+try { reviewedMap = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}'); } catch(e) { reviewedMap = {}; }
+
+window.onload = async function() {
+  const bt = document.getElementById('build-tag');
+  if (bt) bt.textContent = 'build ' + BUILD;
+  document.title = 'Grid Mapper — ' + BUILD;
+  updateReviewedCount();
+  initMap();
+  await Promise.allSettled([loadBorder(), loadSubsBg(), loadAllData()]);
+  applyFilters();
+};
+
+function initMap() {
+  map = L.map('map', { center: [33.2, 43.8], zoom: 6, zoomControl: true, maxZoom: 19, minZoom: 4 });
+  map.zoomControl.setPosition('bottomright');
+
+  baseLayers.satellite = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { attribution: '© Esri', maxNativeZoom: 18, maxZoom: 19 });
+  baseLayers.clarity = L.tileLayer('https://clarity.maptiles.arcgis.com/arcgis/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { attribution: '© Esri Clarity', maxNativeZoom: 16, maxZoom: 19 });
+  baseLayers.dark = L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', { attribution: '© CARTO', maxNativeZoom: 19, maxZoom: 19 });
+  baseLayers.streets = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '© OpenStreetMap', maxNativeZoom: 19, maxZoom: 19 });
+  baseLayers.satellite.addTo(map);
+
+  // OpenInfraMap transparent power overlay (lines, towers, substations)
+  oimLayer = L.tileLayer('https://tiles.openinframap.org/power/{z}/{x}/{y}.png', {
+    attribution: '© OpenInfraMap', maxNativeZoom: 18, maxZoom: 19, opacity: 0.85
+  }).addTo(map);
+
+  // Desktop Peek control
+  const PeekControl = L.Control.extend({
+    options: { position: 'bottomleft' },
+    onAdd() {
+      const btn = L.DomUtil.create('button', '');
+      btn.id = 'peek-btn';
+      btn.style.cssText = 'display:flex;align-items:center;gap:6px;background:#111827ee;border:1px solid #374151;color:#d1d5db;font-size:11px;font-weight:700;font-family:Plus Jakarta Sans,sans-serif;padding:7px 12px;border-radius:10px;cursor:pointer;box-shadow:0 4px 12px rgba(0,0,0,.5);white-space:nowrap;user-select:none';
+      btn.innerHTML = '<span id="peek-label">Peek [Space]</span>';
+      L.DomEvent.disableClickPropagation(btn);
+      L.DomEvent.on(btn, 'click', togglePeek);
+      return btn;
+    }
+  });
+  const CoordsControl = L.Control.extend({
+    options: { position: 'bottomleft' },
+    onAdd() {
+      const div = L.DomUtil.create('div', '');
+      div.id = 'coords-display';
+      div.style.cssText = 'display:none;background:#111827ee;border:1px solid #374151;color:#9ca3af;font-size:11px;font-family:monospace;padding:5px 10px;border-radius:8px;white-space:nowrap;box-shadow:0 4px 12px rgba(0,0,0,.5);cursor:pointer;user-select:none;';
+      div.title = 'Click to copy coordinates';
+      div.textContent = '— , —';
+      L.DomEvent.disableClickPropagation(div);
+      L.DomEvent.on(div, 'click', () => {
+        if (div.textContent === '— , —') return;
+        navigator.clipboard.writeText(div.textContent).then(() => {
+          div.style.color = '#4ade80';
+          setTimeout(() => { div.style.color = '#9ca3af'; }, 800);
+        });
+      });
+      return div;
+    }
+  });
+  new CoordsControl().addTo(map);
+  new PeekControl().addTo(map);
+
+  map.on('mousemove', e => {
+    const el = document.getElementById('coords-display');
+    if (!el) return;
+    if (map.getZoom() < 12) { el.style.display = 'none'; return; }
+    el.style.display = 'block';
+    el.textContent = e.latlng.lat.toFixed(5) + ', ' + e.latlng.lng.toFixed(5);
+  });
+  map.on('mouseout', () => { const el = document.getElementById('coords-display'); if (el) el.style.display = 'none'; });
+
+  function updateMobCoords() {
+    const el = document.getElementById('mob-coords');
+    if (!el) return;
+    const c = map.getCenter();
+    el.textContent = c.lat.toFixed(5) + ', ' + c.lng.toFixed(5);
+  }
+  map.on('move', updateMobCoords);
+  updateMobCoords();
+
+  document.addEventListener('keydown', e => {
+    if (['INPUT','TEXTAREA','SELECT'].includes(document.activeElement.tagName)) return;
+    if (e.code === 'Space') { e.preventDefault(); togglePeek(); }
+    if (e.code === 'KeyB')  { e.preventDefault(); cycleBaseMap(); }
+    if (e.code === 'KeyN')  { e.preventDefault(); nextUnreviewed(); }
+  });
+}
+
+function changeBaseMap(type) {
+  Object.values(baseLayers).forEach(l => { if (map.hasLayer(l)) map.removeLayer(l); });
+  baseLayers[type].addTo(map);
+  if (oimLayer && map.hasLayer(oimLayer)) oimLayer.bringToFront();
+  currentBaseMapIdx = BASE_MAP_CYCLE.indexOf(type);
+  ['satellite','clarity','dark','streets'].forEach(k => {
+    const b = document.getElementById('bm-' + k);
+    if (b) b.className = 'basemap-btn' + (k === type ? ' active' : '');
+  });
+}
+function cycleBaseMap() {
+  currentBaseMapIdx = (currentBaseMapIdx + 1) % BASE_MAP_CYCLE.length;
+  changeBaseMap(BASE_MAP_CYCLE[currentBaseMapIdx]);
+}
+function toggleOIM(on) {
+  if (!oimLayer) return;
+  if (on && !peekActive) oimLayer.addTo(map);
+  else map.removeLayer(oimLayer);
+}
+function toggleSubsBg(on) {
+  if (!subsBgLayer) return;
+  if (on && !peekActive) subsBgLayer.addTo(map);
+  else map.removeLayer(subsBgLayer);
+}
+function togglePeek() {
+  peekActive = !peekActive;
+  const layers = [auditLayer, rayLayer, subsBgLayer, oimLayer];
+  layers.forEach(l => {
+    if (!l) return;
+    if (peekActive) { if (map.hasLayer(l)) map.removeLayer(l); }
+  });
+  if (!peekActive) {
+    if (document.getElementById('chk-oim').checked && oimLayer) oimLayer.addTo(map);
+    if (document.getElementById('chk-subs').checked && subsBgLayer) subsBgLayer.addTo(map);
+    if (rayLayer) rayLayer.addTo(map);
+    if (auditLayer) auditLayer.addTo(map);
+  }
+  const btn = document.getElementById('peek-btn'), lbl = document.getElementById('peek-label');
+  if (btn) {
+    btn.style.background = peekActive ? 'rgba(245,158,11,.2)' : '#111827ee';
+    btn.style.borderColor = peekActive ? '#f59e0b' : '#374151';
+    btn.style.color = peekActive ? '#fcd34d' : '#d1d5db';
+    if (lbl) lbl.textContent = peekActive ? 'Peek ON [Space]' : 'Peek [Space]';
+  }
+  const mobBtn = document.getElementById('mob-peek-btn'), mobLbl = document.getElementById('mob-peek-label');
+  if (mobBtn) mobBtn.classList.toggle('peek-on', peekActive);
+  if (mobLbl) mobLbl.textContent = peekActive ? 'Peek ON' : 'Peek';
+}
+
+// ── IRAQ BORDER & POINT-IN-POLYGON ────────────────────────────────────────────
+async function loadBorder() {
+  try {
+    const r = await fetch('https://raw.githubusercontent.com/johan/world.geo.json/master/countries/IRQ.geo.json');
+    if (!r.ok) return;
+    countryGeoJSON = await r.json();
+    borderLayer = L.geoJSON(countryGeoJSON, {
+      style: { color: '#f59e0b', weight: 2, opacity: 0.45, fillOpacity: 0, dashArray: '4,6' },
+      interactive: false
+    }).addTo(map);
+  } catch(e) {}
+}
+
+function pointInIraq(lat, lon) {
+  if (!countryGeoJSON) return true;
+  const geom = countryGeoJSON.features[0].geometry;
+  const polys = geom.type === 'MultiPolygon' ? geom.coordinates : [geom.coordinates];
+  for (const poly of polys) {
+    const ring = poly[0];
+    let inside = false;
+    for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+      const xi = ring[i][0], yi = ring[i][1], xj = ring[j][0], yj = ring[j][1];
+      if (((yi > lat) !== (yj > lat)) && (lon < (xj - xi) * (lat - yi) / (yj - yi) + xi)) inside = !inside;
+    }
+    if (inside) return true;
+  }
+  return false;
+}
+
+// ── LOAD DATA ─────────────────────────────────────────────────────────────────
+async function loadSubsBg() {
+  try {
+    const r = await fetch('data/osm_substations.geojson');
+    if (!r.ok) return;
+    const gj = await r.json();
+    const cnt = document.getElementById('sub-bg-cnt');
+    if (cnt) cnt.textContent = `(${gj.features.length})`;
+    subsBgLayer = L.geoJSON(gj, {
+      style: { color: '#60a5fa', weight: 1.5, fillColor: '#60a5fa', fillOpacity: 0.18 },
+      onEachFeature(f, layer) {
+        const p = f.properties;
+        layer.bindTooltip(`${p.name || 'Substation'} ${p.voltage ? '(' + p.voltage + ' V)' : ''} · w/${p.id}`, { sticky: true });
+      }
+    });
+    if (document.getElementById('chk-subs').checked) subsBgLayer.addTo(map);
+  } catch(e) {}
+}
+
+async function loadAllData() {
+  allFeatures = [];
+  // Stage 1: Topology Audit
+  try {
+    const r = await fetch('data/grid_audit.geojson');
+    if (r.ok) {
+      const gj = await r.json();
+      allFeatures.push(...(gj.features || []));
+      const m = gj.metadata || {};
+      if (m.osm_timestamp) {
+        const pill = document.getElementById('osm-ts-pill');
+        if (pill) pill.textContent = 'OSM: ' + m.osm_timestamp.slice(0, 10);
+      }
+      if (m.counts) {
+        const c = m.counts;
+        const bm = document.getElementById('baseline-meta');
+        if (bm) bm.textContent = `${(c.substations_total||0).toLocaleString()} subs · ${(c.towers_total||0).toLocaleString()} towers · ${(c.main_lines_total||0).toLocaleString()} lines`;
+      }
+    }
+  } catch(e) { console.error('Failed loading grid_audit.geojson', e); }
+
+  // Stage 2 (auto-detected when present): ML Substation Candidates
+  try {
+    const r = await fetch('data/candidates/substations.geojson');
+    if (r.ok) {
+      const gj = await r.json();
+      const feats = (gj.features || []).map((f, idx) => {
+        f.properties = f.properties || {};
+        f.properties.issue = 'ml_substation';
+        f.properties.uid = f.properties.uid || ('ml_sub:' + idx);
+        return f;
+      });
+      if (feats.length) {
+        allFeatures.push(...feats);
+        const opt = document.getElementById('opt-ml-sub');
+        if (opt) { opt.disabled = false; opt.textContent = `ML Substation candidates (${feats.length})`; }
+      }
+    }
+  } catch(e) {}
+
+  // Stage 3 (auto-detected when present): ML Tower Candidates
+  try {
+    const r = await fetch('data/candidates/towers.geojson');
+    if (r.ok) {
+      const gj = await r.json();
+      const feats = (gj.features || []).map((f, idx) => {
+        f.properties = f.properties || {};
+        f.properties.issue = 'ml_tower';
+        f.properties.uid = f.properties.uid || ('ml_tower:' + idx);
+        return f;
+      });
+      if (feats.length) {
+        allFeatures.push(...feats);
+        const opt = document.getElementById('opt-ml-tower');
+        if (opt) { opt.disabled = false; opt.textContent = `ML Tower candidates (${feats.length})`; }
+      }
+    }
+  } catch(e) {}
+}
+
+// ── FILTER & RENDER ───────────────────────────────────────────────────────────
+function matchesVoltage(kv, filter) {
+  if (filter === 'all') return true;
+  if (filter === '400') return kv >= 300;
+  if (filter === '132') return kv >= 100 && kv < 300;
+  if (filter === '33')  return kv >= 20 && kv < 100;
+  if (filter === '0')   return kv < 20;
+  return true;
+}
+
+function featurePriority(f) {
+  const p = f.properties;
+  const issueRank = { ml_substation: 0, schema_qa: 1, dangling_end: 2, isolated_substation: 3, long_span: 4, ml_tower: 5 }[p.issue] ?? 9;
+  const kv = p.max_kv || 0;
+  const secondary = p.confidence ? -p.confidence * 100000 : -(p.dist_to_site_m || p.span_m || p.dist_to_line_m || 0);
+  return [issueRank, -kv, secondary];
+}
+
+function applyFilters() {
+  const issueF = document.getElementById('issue-filter').value;
+  const voltF  = document.getElementById('voltage-filter').value;
+  const showBorder = document.getElementById('chk-border').checked;
+  const hideDone   = document.getElementById('chk-hide-done').checked;
+  const showRays   = document.getElementById('chk-rays').checked;
+
+  // Tag domestic vs cross-border once border is loaded
+  let cntDang = 0, cntIso = 0, cntSpan = 0;
+  allFeatures.forEach(f => {
+    const p = f.properties;
+    if (p._inIraq === undefined) p._inIraq = pointInIraq(p.lat, p.lon);
+    if (!p._inIraq && !showBorder) return;
+    if (p.issue === 'dangling_end') cntDang++;
+    else if (p.issue === 'isolated_substation') cntIso++;
+    else if (p.issue === 'long_span') cntSpan++;
+  });
+  document.getElementById('stat-dangling').textContent = cntDang.toLocaleString();
+  document.getElementById('stat-iso').textContent = cntIso.toLocaleString();
+  document.getElementById('stat-spans').textContent = cntSpan.toLocaleString();
+
+  filteredFeatures = allFeatures.filter(f => {
+    const p = f.properties;
+    if (!showBorder && !p._inIraq) return false;
+    if (hideDone && reviewedMap[p.uid]) return false;
+    if (issueF !== 'all' && p.issue !== issueF) return false;
+    if (!matchesVoltage(p.max_kv || 0, voltF)) return false;
+    return true;
+  });
+
+  filteredFeatures.sort((a, b) => {
+    const pa = featurePriority(a), pb = featurePriority(b);
+    for (let i = 0; i < pa.length; i++) if (pa[i] !== pb[i]) return pa[i] - pb[i];
+    return 0;
+  });
+
+  document.getElementById('filter-count').textContent = `${filteredFeatures.length.toLocaleString()} leads shown`;
+  renderAudit(showRays);
+}
+
+function renderAudit(showRays) {
+  if (auditLayer) map.removeLayer(auditLayer);
+  if (rayLayer) map.removeLayer(rayLayer);
+
+  const items = [], rays = [];
+  filteredFeatures.forEach(f => {
+    const p = f.properties;
+    const done = !!reviewedMap[p.uid];
+    const opacity = done ? 0.3 : 0.95;
+
+    if (p.issue === 'dangling_end') {
+      const is400 = (p.max_kv || 0) >= 300;
+      const is132 = (p.max_kv || 0) >= 100 && !is400;
+      const color = is400 ? '#ef4444' : is132 ? '#f59e0b' : '#fbbf24';
+      const radius = is400 ? 8 : is132 ? 6.5 : 5;
+      const m = L.circleMarker([p.lat, p.lon], {
+        radius, color: '#fff', weight: is400 ? 2 : 1.2, fillColor: color, fillOpacity: opacity
+      });
+      m.on('click', () => openFeaturePopup(f));
+      items.push(m);
+      if (showRays && p.tip_lat && p.tip_lon) {
+        rays.push(L.polyline([[p.lat, p.lon], [p.tip_lat, p.tip_lon]], {
+          color, weight: is400 ? 2.5 : 1.8, dashArray: '6,6', opacity: done ? 0.2 : 0.75, interactive: false
+        }));
+      }
+    } else if (p.issue === 'isolated_substation') {
+      const m = L.circleMarker([p.lat, p.lon], {
+        radius: 7, color: '#fff', weight: 1.5, fillColor: '#c084fc', fillOpacity: opacity
+      });
+      m.on('click', () => openFeaturePopup(f));
+      items.push(m);
+    } else if (p.issue === 'long_span') {
+      const coords = f.geometry.coordinates.map(c => [c[1], c[0]]);
+      const line = L.polyline(coords, { color: '#38bdf8', weight: 3.5, dashArray: '8,6', opacity: done ? 0.25 : 0.9 });
+      line.on('click', () => openFeaturePopup(f));
+      items.push(line);
+      const mid = L.circleMarker([p.lat, p.lon], { radius: 4.5, color: '#030712', weight: 1.2, fillColor: '#38bdf8', fillOpacity: opacity });
+      mid.on('click', () => openFeaturePopup(f));
+      items.push(mid);
+    } else if (p.issue === 'schema_qa') {
+      const m = L.circleMarker([p.lat, p.lon], {
+        radius: 7.5, color: '#fff', weight: 2, fillColor: '#fb923c', fillOpacity: opacity
+      });
+      m.on('click', () => openFeaturePopup(f));
+      items.push(m);
+    } else if (p.issue === 'ml_substation' || p.issue === 'ml_tower') {
+      let layer;
+      if (f.geometry.type === 'Polygon') {
+        const latlngs = f.geometry.coordinates[0].map(c => [c[1], c[0]]);
+        layer = L.polygon(latlngs, { color: '#10b981', weight: 2.5, fillColor: '#10b981', fillOpacity: 0.25 });
+      } else {
+        layer = L.circleMarker([p.lat, p.lon], { radius: 7.5, color: '#fff', weight: 2, fillColor: '#10b981', fillOpacity: opacity });
+      }
+      layer.on('click', () => openFeaturePopup(f));
+      items.push(layer);
+    }
+  });
+
+  rayLayer = L.layerGroup(rays);
+  auditLayer = L.layerGroup(items);
+  if (!peekActive) {
+    rayLayer.addTo(map);
+    auditLayer.addTo(map);
+  }
+}
+
+// ── POPUP ─────────────────────────────────────────────────────────────────────
+const ISSUE_META = {
+  dangling_end:        { title: '⚡ Dangling Line End',     color: '#f87171' },
+  isolated_substation: { title: '◈ Unconnected Substation', color: '#c084fc' },
+  long_span:           { title: '⟷ Missing-Tower Span',    color: '#38bdf8' },
+  schema_qa:           { title: '⚑ Schema / QA Bug',       color: '#fb923c' },
+  ml_substation:       { title: '✦ ML Substation Candidate', color: '#10b981' },
+  ml_tower:            { title: '✦ ML Tower Candidate',    color: '#10b981' },
+};
+
+function openFeaturePopup(f) {
+  const p = f.properties;
+  const meta = ISSUE_META[p.issue] || { title: 'Grid Lead', color: '#f59e0b' };
+  const wrap = document.createElement('div');
+  wrap.className = 'pu';
+
+  const idText = p.osm_id ? `${(p.osm_type||'way')[0]}/${p.osm_id}` : (p.uid || 'candidate');
+  const titleEl = document.createElement('div');
+  titleEl.className = 'pu-title';
+  titleEl.innerHTML = `<span style="font-weight:800;color:${meta.color};font-size:13.5px">${meta.title}</span><span class="pu-id">${idText}</span>`;
+  wrap.appendChild(titleEl);
+
+  const addRow = (k, v) => {
+    if (v === undefined || v === null || v === '') return;
+    const r = document.createElement('div');
+    r.className = 'pu-meta';
+    r.innerHTML = `<span class="pu-key">${k}</span><span class="pu-val"></span>`;
+    r.querySelector('.pu-val').textContent = String(v);
+    wrap.appendChild(r);
+  };
+
+  if (p.name) addRow('name', p.name);
+  if (p.max_kv) addRow('voltage', `${p.max_kv} kV` + (p.voltage && String(p.voltage).includes(';') ? ` (${p.voltage})` : ''));
+  else if (p.voltage) addRow('voltage', p.voltage);
+  if (p.bearing !== undefined) addRow('outgoing bearing', `${p.bearing}° (${p.dir})`);
+  if (p.dist_to_site_m) addRow('nearest sub / plant', `${(p.dist_to_site_m/1000).toFixed(2)} km`);
+  if (p.dist_to_line_m) addRow('nearest power line', `${(p.dist_to_line_m/1000).toFixed(2)} km`);
+  if (p.span_m) addRow('span length', `${p.span_m.toLocaleString()} m (~${p.est_missing} missing towers)`);
+  if (p.substation) addRow('substation type', p.substation);
+  if (p.confidence !== undefined) addRow('ML confidence', `${Math.round(p.confidence * 100)}%`);
+  if (!p._inIraq) addRow('location', 'Cross-border / outside Iraq');
+  addRow('coords', `${p.lat.toFixed(5)}, ${p.lon.toFixed(5)}`);
+
+  if (p.reason || p.fixme) {
+    const rb = document.createElement('div');
+    rb.className = 'pu-reason';
+    rb.textContent = p.reason || `fixme=${p.fixme}`;
+    wrap.appendChild(rb);
+  }
+
+  const vBox = document.createElement('div');
+  vBox.className = 'pu-verify';
+  vBox.id = 'verify-' + p.uid;
+  wrap.appendChild(vBox);
+
+  // Links: JOSM Remote Control (silent iframe), iD, OpenInfraMap
+  const pad = p.span_m ? Math.min(0.02, Math.max(0.004, p.span_m / 180000)) : 0.004;
+  const selParam = p.osm_id ? `&select=${p.osm_type || 'way'}${p.osm_id}` : '';
+  const josmUrl = `http://127.0.0.1:8111/load_and_zoom?left=${(p.lon-pad).toFixed(5)}&right=${(p.lon+pad).toFixed(5)}&top=${(p.lat+pad).toFixed(5)}&bottom=${(p.lat-pad).toFixed(5)}${selParam}`;
+  const idUrl = p.osm_id
+    ? `https://www.openstreetmap.org/edit?editor=id&${p.osm_type || 'way'}=${p.osm_id}`
+    : `https://www.openstreetmap.org/edit?editor=id#map=17/${p.lat.toFixed(5)}/${p.lon.toFixed(5)}`;
+  const oimUrl = `https://openinframap.org/#16/${p.lat.toFixed(5)}/${p.lon.toFixed(5)}`;
+
+  const links = document.createElement('div');
+  links.className = 'pu-links';
+  links.innerHTML = `
+    <a class="pu-link-btn pu-link-josm" href="${josmUrl}" target="josm_frame" title="Load in JOSM via Remote Control">JOSM</a>
+    <a class="pu-link-btn pu-link-id" href="${idUrl}" target="_blank" rel="noopener">iD Editor ↗</a>
+    <a class="pu-link-btn pu-link-oim" href="${oimUrl}" target="_blank" rel="noopener">InfraMap ↗</a>`;
+  wrap.appendChild(links);
+
+  const actions = document.createElement('div');
+  actions.className = 'pu-actions';
+  const isDone = !!reviewedMap[p.uid];
+  const btnDone = document.createElement('button');
+  btnDone.className = 'pu-action-btn';
+  if (isDone) {
+    btnDone.style.cssText = 'background:rgba(107,114,128,.18);color:#d1d5db;border-color:rgba(107,114,128,.4)';
+    btnDone.textContent = '↺ Unmark Done';
+    btnDone.onclick = () => { delete reviewedMap[p.uid]; saveReviewed(); map.closePopup(); applyFilters(); };
+  } else {
+    btnDone.style.cssText = 'background:rgba(34,197,94,.16);color:#4ade80;border-color:rgba(34,197,94,.4)';
+    btnDone.textContent = '✓ Mark Done';
+    btnDone.onclick = () => { reviewedMap[p.uid] = 'done'; saveReviewed(); map.closePopup(); applyFilters(); };
+  }
+  const btnCopy = document.createElement('button');
+  btnCopy.className = 'pu-action-btn';
+  btnCopy.style.cssText = 'background:rgba(55,65,81,.35);color:#d1d5db;border-color:#4b5563';
+  btnCopy.textContent = 'Copy Coords';
+  btnCopy.onclick = () => {
+    navigator.clipboard.writeText(`${p.lat.toFixed(5)}, ${p.lon.toFixed(5)}`).then(() => {
+      btnCopy.textContent = 'Copied ✓';
+      setTimeout(() => { btnCopy.textContent = 'Copy Coords'; }, 900);
+    });
+  };
+  actions.appendChild(btnDone);
+  actions.appendChild(btnCopy);
+  wrap.appendChild(actions);
+
+  L.popup({ maxWidth: 340, autoPan: true, autoPanPaddingTopLeft: [10, 80], autoPanPaddingBottomRight: [10, 110] })
+    .setLatLng([p.lat, p.lon]).setContent(wrap).openOn(map);
+
+  if (p.osm_id) verifyLive(p);
+}
+
+async function verifyLive(p) {
+  const el = document.getElementById('verify-' + p.uid);
+  if (!el) return;
+  try {
+    const type = p.osm_type || 'way';
+    const res = await fetch(`${OSM_API}/${type}/${p.osm_id}?_=${Date.now()}`, { cache: 'no-store' });
+    if (res.status === 410) {
+      el.style.display = 'block'; el.className = 'pu-verify warn';
+      el.textContent = '⚠ Deleted on live OSM — you can mark this done.';
+      return;
+    }
+    if (!res.ok) return;
+    const doc = new DOMParser().parseFromString(await res.text(), 'application/xml');
+    const node = doc.querySelector(type);
+    if (!node) return;
+    const ver = node.getAttribute('version');
+    const ts = (node.getAttribute('timestamp') || '').slice(0, 10);
+    el.style.display = 'block'; el.className = 'pu-verify ok';
+    el.textContent = `Live OSM: v${ver} · last edited ${ts}`;
+  } catch(e) {}
+}
+
+// ── NAVIGATION & STATE ────────────────────────────────────────────────────────
+function nextUnreviewed() {
+  const pool = filteredFeatures.filter(f => !reviewedMap[f.properties.uid]);
+  if (!pool.length) { alert('No unreviewed leads left in the current filter.'); return; }
+  const f = pool[0];
+  const p = f.properties;
+  const zoom = p.issue === 'long_span' ? 14 : 16;
+  map.setView([p.lat, p.lon], Math.max(map.getZoom(), zoom));
+  setTimeout(() => openFeaturePopup(f), window.innerWidth <= 1023 ? 500 : 250);
+}
+
+function saveReviewed() {
+  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(reviewedMap)); } catch(e) {}
+  updateReviewedCount();
+}
+function updateReviewedCount() {
+  const el = document.getElementById('hdr-done');
+  if (el) el.textContent = Object.keys(reviewedMap).length;
+}
+function resetReviewed() {
+  if (!confirm('Clear all locally marked Done/Skipped leads?')) return;
+  reviewedMap = {};
+  saveReviewed();
+  applyFilters();
+}
+
+function toggleSidebar() {
+  const s = document.getElementById('sidebar'), b = document.getElementById('drawer-backdrop');
+  const open = s.classList.toggle('open');
+  b.classList.toggle('open', open);
+  setTimeout(() => map && map.invalidateSize(), 310);
+}
+function cycleMobIssue() {
+  const sel = document.getElementById('issue-filter');
+  const opts = [...sel.options].filter(o => !o.disabled).map(o => o.value);
+  const next = opts[(opts.indexOf(sel.value) + 1) % opts.length];
+  sel.value = next;
+  const labels = { all:'All', dangling_end:'Dangling', isolated_substation:'Iso Subs', long_span:'Spans', schema_qa:'QA', ml_substation:'ML Subs', ml_tower:'ML Towers' };
+  document.getElementById('mob-filter-label').textContent = labels[next] || 'All';
+  applyFilters();
+}
+function copyMobCoords() {
+  const el = document.getElementById('mob-coords');
+  if (!el || el.textContent === '— , —') return;
+  navigator.clipboard.writeText(el.textContent).then(() => {
+    el.classList.add('copied');
+    setTimeout(() => el.classList.remove('copied'), 800);
+  });
+}
+</script>
+</body>
+</html>
