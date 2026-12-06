@@ -213,8 +213,8 @@ kbd { background: #1f2937; color: #d1d5db; font-family: monospace; font-size: 10
         <div class="section-label">Overlays &amp; Options</div>
         <div class="toggle-list">
           <label class="toggle-row">
-            <span>OpenInfraMap Power Overlay</span>
-            <input type="checkbox" id="chk-oim" checked onchange="toggleOIM(this.checked)">
+            <span>OSM Power Lines <span class="toggle-sub" id="lines-bg-cnt"></span></span>
+            <input type="checkbox" id="chk-lines" checked onchange="toggleLinesBg(this.checked)">
           </label>
           <label class="toggle-row">
             <span>Mapped OSM Substations <span class="toggle-sub" id="sub-bg-cnt"></span></span>
@@ -255,6 +255,10 @@ kbd { background: #1f2937; color: #d1d5db; font-family: monospace; font-size: 10
           <div class="legend-row"><span>Schema / QA bug</span><span class="legend-dot" style="background:#fb923c;border:1px solid #fff"></span></div>
           <div class="legend-row"><span>ML Candidate (Stage 2/3)</span><span class="legend-dot" style="background:#10b981;border:2px solid #fff"></span></div>
           <div class="legend-row"><span>Existing OSM substation</span><span class="legend-dot" style="background:rgba(96,165,250,.35);border:1px solid #60a5fa"></span></div>
+          <div class="legend-row" style="margin-top:6px;padding-top:6px;border-top:1px solid #1f2937"><span>400 kV line</span><span class="legend-line" style="background:#e879f9"></span></div>
+          <div class="legend-row"><span>132–230 kV line</span><span class="legend-line" style="background:#2dd4bf"></span></div>
+          <div class="legend-row"><span>33–66 kV line</span><span class="legend-line" style="background:#a3e635"></span></div>
+          <div class="legend-row"><span>Untagged / 0 V / cable</span><span class="legend-line" style="background:#94a3b8"></span></div>
         </div>
       </div>
 
@@ -301,13 +305,13 @@ kbd { background: #1f2937; color: #d1d5db; font-family: monospace; font-size: 10
 </div>
 
 <script>
-const BUILD = '2026-12-07.1';
+const BUILD = '2026-12-07.2';
 const OSM_API = 'https://api.openstreetmap.org/api/0.6';
 const BASE_MAP_CYCLE = ['satellite', 'clarity', 'streets'];
 const STORAGE_KEY = 'gm_reviewed_v1';
 
-let map, baseLayers = {}, oimLayer = null, borderLayer = null;
-let auditLayer = null, rayLayer = null, subsBgLayer = null;
+let map, baseLayers = {}, borderLayer = null, canvasRenderer = null;
+let auditLayer = null, rayLayer = null, subsBgLayer = null, linesBgLayer = null;
 let allFeatures = [], filteredFeatures = [];
 let countryGeoJSON = null;
 let peekActive = false;
@@ -322,7 +326,7 @@ window.onload = async function() {
   document.title = 'Grid Mapper — ' + BUILD;
   updateReviewedCount();
   initMap();
-  await Promise.allSettled([loadBorder(), loadSubsBg(), loadAllData()]);
+  await Promise.allSettled([loadBorder(), loadLinesBg(), loadSubsBg(), loadAllData()]);
   applyFilters();
 };
 
@@ -336,10 +340,10 @@ function initMap() {
   baseLayers.streets = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '© OpenStreetMap', maxNativeZoom: 19, maxZoom: 19 });
   baseLayers.satellite.addTo(map);
 
-  // OpenInfraMap transparent power overlay (lines, towers, substations)
-  oimLayer = L.tileLayer('https://tiles.openinframap.org/power/{z}/{x}/{y}.png', {
-    attribution: '© OpenInfraMap', maxNativeZoom: 18, maxZoom: 19, opacity: 0.85
-  }).addTo(map);
+  // Dedicated pane below overlayPane so mapped power lines sit cleanly under audit markers
+  map.createPane('linesPane');
+  map.getPane('linesPane').style.zIndex = 360;
+  canvasRenderer = L.canvas({ pane: 'linesPane', padding: 0.5 });
 
   // Desktop Peek control
   const PeekControl = L.Control.extend({
@@ -405,7 +409,6 @@ function initMap() {
 function changeBaseMap(type) {
   Object.values(baseLayers).forEach(l => { if (map.hasLayer(l)) map.removeLayer(l); });
   baseLayers[type].addTo(map);
-  if (oimLayer && map.hasLayer(oimLayer)) oimLayer.bringToFront();
   currentBaseMapIdx = BASE_MAP_CYCLE.indexOf(type);
   ['satellite','clarity','dark','streets'].forEach(k => {
     const b = document.getElementById('bm-' + k);
@@ -416,10 +419,10 @@ function cycleBaseMap() {
   currentBaseMapIdx = (currentBaseMapIdx + 1) % BASE_MAP_CYCLE.length;
   changeBaseMap(BASE_MAP_CYCLE[currentBaseMapIdx]);
 }
-function toggleOIM(on) {
-  if (!oimLayer) return;
-  if (on && !peekActive) oimLayer.addTo(map);
-  else map.removeLayer(oimLayer);
+function toggleLinesBg(on) {
+  if (!linesBgLayer) return;
+  if (on && !peekActive) linesBgLayer.addTo(map);
+  else map.removeLayer(linesBgLayer);
 }
 function toggleSubsBg(on) {
   if (!subsBgLayer) return;
@@ -428,13 +431,13 @@ function toggleSubsBg(on) {
 }
 function togglePeek() {
   peekActive = !peekActive;
-  const layers = [auditLayer, rayLayer, subsBgLayer, oimLayer];
+  const layers = [auditLayer, rayLayer, subsBgLayer, linesBgLayer];
   layers.forEach(l => {
     if (!l) return;
     if (peekActive) { if (map.hasLayer(l)) map.removeLayer(l); }
   });
   if (!peekActive) {
-    if (document.getElementById('chk-oim').checked && oimLayer) oimLayer.addTo(map);
+    if (document.getElementById('chk-lines').checked && linesBgLayer) linesBgLayer.addTo(map);
     if (document.getElementById('chk-subs').checked && subsBgLayer) subsBgLayer.addTo(map);
     if (rayLayer) rayLayer.addTo(map);
     if (auditLayer) auditLayer.addTo(map);
@@ -481,6 +484,37 @@ function pointInIraq(lat, lon) {
 }
 
 // ── LOAD DATA ─────────────────────────────────────────────────────────────────
+async function loadLinesBg() {
+  try {
+    const r = await fetch('data/osm_lines.geojson');
+    if (!r.ok) return;
+    const gj = await r.json();
+    const cnt = document.getElementById('lines-bg-cnt');
+    if (cnt) cnt.textContent = `(${gj.features.length.toLocaleString()})`;
+    linesBgLayer = L.geoJSON(gj, {
+      pane: 'linesPane',
+      renderer: canvasRenderer,
+      style(f) {
+        const p = f.properties;
+        const kv = p.kv || 0;
+        const isDashed = p.k === 'cable' || p.k === 'inactive';
+        if (kv >= 300) return { color: '#e879f9', weight: 2.4, opacity: 0.85, dashArray: isDashed ? '5,5' : null };
+        if (kv >= 100) return { color: '#2dd4bf', weight: 1.7, opacity: 0.78, dashArray: isDashed ? '5,5' : null };
+        if (kv >= 20)  return { color: '#a3e635', weight: 1.3, opacity: 0.68, dashArray: isDashed ? '4,4' : null };
+        return { color: '#94a3b8', weight: 1.1, opacity: 0.55, dashArray: isDashed ? '4,4' : null };
+      },
+      onEachFeature(f, layer) {
+        const p = f.properties;
+        const vLbl = p.kv ? `${p.kv} kV` : (p.v === '0' ? '0 V (inactive)' : 'untagged');
+        const cLbl = p.c ? ` · ${p.c}c` : '';
+        const nLbl = p.n ? `${p.n} · ` : '';
+        layer.bindTooltip(`${nLbl}${vLbl}${cLbl} · w/${p.id}`, { sticky: true });
+      }
+    });
+    if (document.getElementById('chk-lines').checked) linesBgLayer.addTo(map);
+  } catch(e) { console.error('Failed loading osm_lines.geojson', e); }
+}
+
 async function loadSubsBg() {
   try {
     const r = await fetch('data/osm_substations.geojson');
