@@ -776,11 +776,13 @@ function openFeaturePopup(f) {
   const pad = p.span_m ? Math.min(0.02, Math.max(0.004, p.span_m / 180000)) : 0.004;
   const selParam = p.osm_id ? `&select=${p.osm_type || 'way'}${p.osm_id}` : '';
   const josmUrl = `http://127.0.0.1:8111/load_and_zoom?left=${(p.lon-pad).toFixed(5)}&right=${(p.lon+pad).toFixed(5)}&top=${(p.lat+pad).toFixed(5)}&bottom=${(p.lat-pad).toFixed(5)}${selParam}`;
-  const idUrl = p.osm_id
-    ? `https://www.openstreetmap.org/edit?editor=id&${p.osm_type || 'way'}=${p.osm_id}`
-    : `https://www.openstreetmap.org/edit?editor=id#map=17/${p.lat.toFixed(5)}/${p.lon.toFixed(5)}`;
-  const oimUrl = `https://openinframap.org/#16/${p.lat.toFixed(5)}/${p.lon.toFixed(5)}`;
-
+  const idZoom = p.issue === 'ml_tower' ? 18 : (p.issue === 'long_span' ? 15 : 17);
+  const idLat = p.lat.toFixed(5), idLon = p.lon.toFixed(5);
+  const idTargetId = p.osm_id || p.parent_way_id;
+  const idEntity = idTargetId ? `&${p.osm_type || 'way'}=${idTargetId}` : '';
+  const idUrl = `https://www.openstreetmap.org/edit?editor=id${idEntity}&lat=${idLat}&lon=${idLon}&zoom=${idZoom}#map=${idZoom}/${idLat}/${idLon}`;
+  const oimUrl = `https://openinframap.org/#16/${idLat}/${idLon}`;
+  
   const links = document.createElement('div');
   links.className = 'pu-links';
   links.innerHTML = `
